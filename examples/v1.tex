@@ -1,0 +1,22 @@
+% Example baseline (v1) for testing revision mode.
+% Diff this vs main.tex: texwatch examples/main.tex --revise examples/v1.tex
+\documentclass{article}
+\usepackage{graphicx}
+\begin{document}
+
+\title{texwatch Demo}
+\author{Someone}
+\maketitle
+
+\input{sections/intro}
+
+\section{A plot}
+\includegraphics{figs/example}
+
+\section{Math}
+The stability metric is
+\begin{equation}
+  S = \frac{1}{N}\sum_{i=1}^{N} \left\| r_i^{(a)} - r_i^{(b)} \right\|_1
+\end{equation}
+
+\end{document}

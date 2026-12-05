@@ -55,24 +55,24 @@ class Compiler:
             )
         return None
 
-    def _run_once(self, tex_file: Path) -> subprocess.CompletedProcess:
+    def _run_once(self, tex_file: Path, cwd: Path | None = None) -> subprocess.CompletedProcess:
         cmd = [
             self.engine,
             "-interaction=nonstopmode",
             "-halt-on-error",
             "-file-line-error",
             f"-output-directory={self.out_dir or tex_file.parent}",
-            tex_file.name,
+            str(tex_file) if cwd is not None else tex_file.name,
         ]
         return subprocess.run(
             cmd,
-            cwd=tex_file.parent,
+            cwd=cwd or tex_file.parent,
             capture_output=True,
             text=True,
             timeout=self.timeout,
         )
 
-    def compile(self, tex_file: Path) -> CompileResult:
+    def compile(self, tex_file: Path, cwd: Path | None = None) -> CompileResult:
         tex_file = tex_file.resolve()
         if self.out_dir is not None:
             self.out_dir.mkdir(parents=True, exist_ok=True)
@@ -85,7 +85,7 @@ class Compiler:
         for _ in range(_PASS_MAX):
             passes += 1
             try:
-                proc = self._run_once(tex_file)
+                proc = self._run_once(tex_file, cwd=cwd)
             except subprocess.TimeoutExpired:
                 return CompileResult(
                     False, None, passes, time.monotonic() - start,

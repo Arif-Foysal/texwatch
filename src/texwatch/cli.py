@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import __version__
 from .compiler import Compiler
+from .revise import check_latexdiff, make_diff
 from .ui import banner, error, info, success, warn
 from .viewer import find_viewer_command, open_pdf
 from .watcher import DebouncedWatcher
@@ -45,8 +46,71 @@ def build_arg_parser() -> argparse.ArgumentParser:
                    help="remove the build directory and exit")
     p.add_argument("--quiet", action="store_true",
                    help="only show errors")
+    p.add_argument("--revise", type=Path, default=None, metavar="OLD.tex",
+                   help="revision mode: diff against this baseline and also "
+                        "produce a highlighted <stem>-diff.pdf")
+    p.add_argument("--diff-type", default="UNDERLINE", metavar="T",
+                   help="latexdiff markup type: UNDERLINE, CFONT, CHANGEBAR, "
+                        "BOLD, PDFCOMMENT… (default: UNDERLINE)")
+    p.add_argument("--diff-out", default=None, metavar="NAME",
+                   help="basename for diff outputs (default: <stem>-diff)")
+    p.add_argument("--no-diff", dest="make_diff", action="store_false", default=True,
+                   help="in revision mode, suspend diffing (clean PDF only)")
     p.add_argument("--version", action="version", version=f"texwatch {__version__}")
     return p
+
+
+def _build_pipeline(
+    tex: Path,
+    compiler: Compiler,
+    baseline: Path | None,
+    diff_type: str,
+    diff_name: str | None,
+    make_diff_enabled: bool = True,
+) -> int:
+    """Compile tex (clean) and, in revision mode, the highlighted diff.
+
+    Returns 0 if the clean compile succeeded, 1 otherwise. Diff failure is
+    non-fatal and reported separately.
+    """
+    result = compiler.compile(tex)
+    if not result.ok:
+        error("compile failed")
+        for e in result.errors:
+            print(f"  {e}")
+        if baseline is not None:
+            warn("revision diff skipped (clean compile failed)")
+        return 1
+
+    success(f"built {result.pdf_path} ({result.duration:.1f}s)")
+    status = 0
+
+    if baseline is not None and make_diff_enabled:
+        out_dir = compiler.out_dir or tex.parent
+        name = diff_name or f"{tex.stem}-diff"
+        diff_tex = out_dir / f"{name}.tex"
+        d = make_diff(baseline, tex, diff_tex, diff_type=diff_type)
+        if not d.ok:
+            warn(f"diff generation failed (keeping last good {name}.pdf)")
+            if d.error_msg:
+                for line in d.error_msg.splitlines()[:5]:
+                    print(f"  {line}")
+            status = 0  # diff failure never fails the overall build
+        else:
+            # compile with cwd = source dir so relative figure paths resolve,
+            # while outputs still land in the build dir
+            dresult = compiler.compile(diff_tex, cwd=tex.parent)
+            if dresult.ok:
+                success(
+                    f"built {dresult.pdf_path} "
+                    f"({dresult.passes} pass{'es' if dresult.passes > 1 else ''}, "
+                    f"{dresult.duration:.1f}s)"
+                )
+            else:
+                warn(f"diff compile failed (keeping last good {name}.pdf)")
+                for e in dresult.errors[:5]:
+                    print(f"  {e}")
+    return status
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -76,15 +140,22 @@ def main(argv: list[str] | None = None) -> int:
     if args.clean:
         return _clean(args)
 
+    # --- revision mode setup -------------------------------------------------
+    baseline: Path | None = None
+    if args.revise is not None:
+        baseline = args.revise.resolve()
+        if not baseline.is_file():
+            error(f"baseline file not found: {baseline}")
+            return 2
+        missing_ld = check_latexdiff()
+        if missing_ld:
+            warn(f"{missing_ld} revision mode disabled; clean watching continues.")
+            baseline = None
+
     if args.once:
-        result = compiler.compile(tex)
-        if result.ok:
-            success(f"built {result.pdf_path} ({result.duration:.1f}s)")
-            return 0
-        error("compile failed")
-        for e in result.errors:
-            print(f"  {e}")
-        return 1
+        return _build_pipeline(
+            tex, compiler, baseline, args.diff_type, args.diff_out, args.make_diff
+        )
 
     # --- watch mode ---------------------------------------------------------
     if args.quiet:
@@ -97,8 +168,9 @@ def main(argv: list[str] | None = None) -> int:
 
     viewer_name = args.viewer or find_viewer_command()[1]
     from .deps import parse_deps
+    revise_desc = f"diffing against {baseline.name} ({args.diff_type})" if baseline else "off"
     banner(str(tex), str(out_dir), viewer_name, args.engine,
-           len(parse_deps(tex)), args.debounce)
+           len(parse_deps(tex)), args.debounce, revise_desc)
 
     watcher.start()
 
@@ -114,17 +186,23 @@ def main(argv: list[str] | None = None) -> int:
         if existing.is_file():
             open_when_ready(existing)
 
-    # hook: open PDF after first successful compile
+    # hook: full pipeline (clean + diff) + open PDF after first success
     original_run = watcher._run_compile  # noqa: SLF001
 
     def run_compile_with_open() -> None:
         had_pdf = (out_dir / (tex.stem + ".pdf")).is_file()
-        original_run()
+        _build_pipeline(
+            tex, compiler, baseline, args.diff_type, args.diff_out, args.make_diff
+        )
         pdf = out_dir / (tex.stem + ".pdf")
         if args.open_pdf and pdf.is_file() and not had_pdf:
             human = open_pdf(pdf, args.viewer)
             if human:
                 info(f"opened in {human}")
+        if args.open_pdf and baseline is not None:
+            diff_pdf = out_dir / f"{args.diff_out or tex.stem + '-diff'}.pdf"
+            if diff_pdf.is_file() and not had_pdf:
+                open_pdf(diff_pdf, args.viewer)
 
     watcher._run_compile = run_compile_with_open  # noqa: SLF001
 

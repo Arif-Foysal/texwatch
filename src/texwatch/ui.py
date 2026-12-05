@@ -63,7 +63,8 @@ def error_block(errors: list[str], pdf_kept: bool) -> None:
         dim("  (keeping last successful PDF)")
 
 
-def banner(tex: str, out: str, viewer: str, engine: str, deps: int, debounce_ms: int) -> None:
+def banner(tex: str, out: str, viewer: str, engine: str, deps: int, debounce_ms: int,
+           revise: str = "off") -> None:
     print(f"""
 {_BOLD}texwatch{_RESET} — watching {tex}
   engine    : {engine}
@@ -71,6 +72,7 @@ def banner(tex: str, out: str, viewer: str, engine: str, deps: int, debounce_ms:
   viewer    : {viewer}
   deps      : {deps} file(s) also watched
   debounce  : {debounce_ms} ms
+  revise    : {revise}
 
 {_DIM}Ctrl-C to stop.{_RESET}
 """, flush=True)
