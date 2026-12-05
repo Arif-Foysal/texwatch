@@ -20,7 +20,7 @@ def find_viewer_command() -> tuple[list[str], str]:
     for p in _SKIM_PATHS:
         if p.exists():
             return (["open", "-a", "Skim", "{pdf}"], "Skim (auto-refresh)")
-    return (["open", "-g", "{pdf}"], "Preview (background)")
+    return (["open", "{pdf}"], "Preview")
 
 
 def open_pdf(pdf: Path, viewer: str | None) -> str | None:

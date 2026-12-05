@@ -52,6 +52,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--diff-type", default="UNDERLINE", metavar="T",
                    help="latexdiff markup type: UNDERLINE, CFONT, CHANGEBAR, "
                         "BOLD, PDFCOMMENT… (default: UNDERLINE)")
+    p.add_argument("--highlight", choices=["yellow", "classic"], default="yellow",
+                   help="revision markup style: yellow = yellow highlight for "
+                        "additions + red strikethrough deletions (default); "
+                        "classic = latexdiff's native style")
     p.add_argument("--diff-out", default=None, metavar="NAME",
                    help="basename for diff outputs (default: <stem>-diff)")
     p.add_argument("--no-diff", dest="make_diff", action="store_false", default=True,
@@ -67,6 +71,7 @@ def _build_pipeline(
     diff_type: str,
     diff_name: str | None,
     make_diff_enabled: bool = True,
+    highlight: str = "yellow",
 ) -> int:
     """Compile tex (clean) and, in revision mode, the highlighted diff.
 
@@ -89,7 +94,8 @@ def _build_pipeline(
         out_dir = compiler.out_dir or tex.parent
         name = diff_name or f"{tex.stem}-diff"
         diff_tex = out_dir / f"{name}.tex"
-        d = make_diff(baseline, tex, diff_tex, diff_type=diff_type)
+        d = make_diff(baseline, tex, diff_tex, diff_type=diff_type,
+                      highlight=(highlight == "yellow"))
         if not d.ok:
             warn(f"diff generation failed (keeping last good {name}.pdf)")
             if d.error_msg:
@@ -154,7 +160,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.once:
         return _build_pipeline(
-            tex, compiler, baseline, args.diff_type, args.diff_out, args.make_diff
+            tex, compiler, baseline, args.diff_type, args.diff_out, args.make_diff,
+            highlight=args.highlight,
         )
 
     # --- watch mode ---------------------------------------------------------
@@ -192,7 +199,8 @@ def main(argv: list[str] | None = None) -> int:
     def run_compile_with_open() -> None:
         had_pdf = (out_dir / (tex.stem + ".pdf")).is_file()
         _build_pipeline(
-            tex, compiler, baseline, args.diff_type, args.diff_out, args.make_diff
+            tex, compiler, baseline, args.diff_type, args.diff_out, args.make_diff,
+            highlight=args.highlight,
         )
         pdf = out_dir / (tex.stem + ".pdf")
         if args.open_pdf and pdf.is_file() and not had_pdf:
