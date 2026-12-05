@@ -13,7 +13,6 @@ from .lock import DirLock, LockError
 from .logging_util import setup_logging
 from .revise import check_latexdiff, make_diff
 from .ui import banner, error, info, success, warn
-from .viewer import find_viewer_command, open_pdf
 from .watcher import DebouncedWatcher
 
 
@@ -35,13 +34,6 @@ def build_arg_parser() -> argparse.ArgumentParser:
                    help="quiet period after last change before compiling (default: 500)")
     p.add_argument("--timeout", type=float, default=30.0, metavar="S",
                    help="kill hung compiles after this many seconds (default: 30)")
-    p.add_argument("--open", dest="open_pdf", action="store_true", default=False,
-                   help="open the PDF after the first successful build")
-    p.add_argument("--no-open", dest="open_pdf", action="store_false",
-                   help="do not open the PDF automatically (default)")
-    p.add_argument("--viewer", default=None, metavar="CMD",
-                   help="custom viewer command; use {pdf} placeholder "
-                        "(e.g. 'open -a Skim {pdf}')")
     p.add_argument("--once", action="store_true",
                    help="compile once and exit (no watching)")
     p.add_argument("--clean", action="store_true",
@@ -192,42 +184,19 @@ def main(argv: list[str] | None = None) -> int:
 
     watcher = DebouncedWatcher(tex, compiler, debounce_ms=args.debounce, poll=args.poll)
 
-    viewer_name = args.viewer or find_viewer_command()[1]
     from .deps import parse_deps
     revise_desc = f"diffing against {baseline.name} ({args.diff_type})" if baseline else "off"
-    banner(str(tex), str(out_dir), viewer_name, args.engine,
+    banner(str(tex), str(out_dir), args.engine,
            len(parse_deps(tex)), args.debounce, revise_desc)
 
     watcher.start()
 
-    if args.open_pdf:
-        # open the existing PDF (if any) right away; refresh is handled by Skim,
-        # or by the user's viewer. Also open after first successful compile.
-        def open_when_ready(pdf: Path) -> None:
-            human = open_pdf(pdf, args.viewer)
-            if human:
-                info(f"opened in {human}")
-
-        existing = out_dir / (tex.stem + ".pdf")
-        if existing.is_file():
-            open_when_ready(existing)
-
-    # hook: full pipeline (clean + diff) + open PDF after first success
+    # hook: full pipeline (clean + diff) on each rebuild
     def run_compile_with_open() -> None:
-        had_pdf = (out_dir / (tex.stem + ".pdf")).is_file()
         _build_pipeline(
             tex, compiler, baseline, args.diff_type, args.diff_out, args.make_diff,
             highlight=args.highlight,
         )
-        pdf = out_dir / (tex.stem + ".pdf")
-        if args.open_pdf and pdf.is_file() and not had_pdf:
-            human = open_pdf(pdf, args.viewer)
-            if human:
-                info(f"opened in {human}")
-        if args.open_pdf and baseline is not None:
-            diff_pdf = out_dir / f"{args.diff_out or tex.stem + '-diff'}.pdf"
-            if diff_pdf.is_file() and not had_pdf:
-                open_pdf(diff_pdf, args.viewer)
 
     watcher._run_compile = run_compile_with_open  # noqa: SLF001
 
