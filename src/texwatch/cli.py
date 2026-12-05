@@ -19,48 +19,75 @@ from .watcher import DebouncedWatcher
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="texwatch",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
         description=(
-            "Watch a .tex file, recompile with pdflatex on change, and refresh "
-            "the PDF — like a terminal-based Overleaf."
+            "Recompile a LaTeX document automatically when it changes —\n"
+            "like Overleaf, but in your terminal and your own editor.\n\n"
+            "Save a .tex file and the PDF is rebuilt ~0.5 s later.\n"
+            "The file you are EDITING comes first; with --revise, the FROZEN\n"
+            "original (e.g. the submitted version) goes after --revise."
+        ),
+        epilog=(
+            "examples:\n"
+            "  texwatch paper.tex                          watch & rebuild on save\n"
+            "  texwatch paper.tex --revise submitted.tex   + live marked-up diff PDF\n"
+            "                                              (yellow = added, red = deleted)\n"
+            "  texwatch thesis.tex --out _build            keep artifacts in _build/\n"
+            "  texwatch paper.tex --engine xelatex         use a different engine\n"
+            "  texwatch paper.tex --poll                   network drive / HPC home\n"
+            "  texwatch paper.tex --once                   compile once, exit (for scripts)\n"
+            "  texwatch paper.tex --clean                  remove the build directory\n"
+            "\n"
+            "full manual with more examples:\n"
+            "  https://github.com/Arif-Foysal/texwatch#readme"
         ),
     )
-    p.add_argument("tex", nargs="?", type=Path, help="the .tex file to watch")
-    p.add_argument("--out", type=Path, default=None,
-                   help="build directory (default: ./build next to the tex file)")
-    p.add_argument("--engine", default="pdflatex",
-                   choices=["pdflatex", "xelatex", "lualatex"],
-                   help="LaTeX engine (default: pdflatex)")
-    p.add_argument("--debounce", type=int, default=500, metavar="MS",
-                   help="quiet period after last change before compiling (default: 500)")
-    p.add_argument("--timeout", type=float, default=30.0, metavar="S",
-                   help="kill hung compiles after this many seconds (default: 30)")
-    p.add_argument("--once", action="store_true",
-                   help="compile once and exit (no watching)")
-    p.add_argument("--clean", action="store_true",
-                   help="remove the build directory and exit")
-    p.add_argument("--quiet", action="store_true",
-                   help="only show errors")
-    p.add_argument("--verbose", action="store_true",
-                   help="debug output to stderr (for bug reports)")
-    p.add_argument("--log-file", type=Path, default=None, metavar="FILE",
-                   help="write a rotating debug log to FILE")
-    p.add_argument("--poll", action="store_true",
-                   help="use polling watcher (reliable on network mounts: "
-                        "NFS/SMB — slower, but no inotify needed)")
-    p.add_argument("--revise", type=Path, default=None, metavar="OLD.tex",
-                   help="revision mode: diff against this baseline and also "
-                        "produce a highlighted <stem>-diff.pdf")
-    p.add_argument("--diff-type", default="UNDERLINE", metavar="T",
-                   help="latexdiff markup type: UNDERLINE, CFONT, CHANGEBAR, "
-                        "BOLD, PDFCOMMENT… (default: UNDERLINE)")
-    p.add_argument("--highlight", choices=["yellow", "classic"], default="yellow",
-                   help="revision markup style: yellow = yellow highlight for "
-                        "additions + red strikethrough deletions (default); "
-                        "classic = latexdiff's native style")
-    p.add_argument("--diff-out", default=None, metavar="NAME",
-                   help="basename for diff outputs (default: <stem>-diff)")
-    p.add_argument("--no-diff", dest="make_diff", action="store_false", default=True,
-                   help="in revision mode, suspend diffing (clean PDF only)")
+    p.add_argument("tex", nargs="?", type=Path,
+                   help="the .tex file you are editing (watched and compiled)")
+
+    rev = p.add_argument_group("revision mode")
+    rev.add_argument("--revise", type=Path, default=None, metavar="OLD.tex",
+                     help="also build a highlighted diff against this frozen "
+                          "baseline: build/<stem>-diff.pdf with yellow highlights "
+                          "for additions, red strikethrough for deletions")
+    rev.add_argument("--diff-type", default="UNDERLINE", metavar="T",
+                     help="latexdiff markup type: UNDERLINE, CFONT, CHANGEBAR, "
+                          "BOLD, PDFCOMMENT… (default: UNDERLINE)")
+    rev.add_argument("--diff-out", default=None, metavar="NAME",
+                     help="basename for diff outputs (default: <stem>-diff)")
+    rev.add_argument("--highlight", choices=["yellow", "classic"], default="yellow",
+                     help="diff style: yellow highlights (default) or latexdiff's "
+                          "classic red/blue markup")
+    rev.add_argument("--no-diff", dest="make_diff", action="store_false", default=True,
+                     help="suspend diffing; clean PDF only")
+
+    build = p.add_argument_group("build")
+    build.add_argument("--out", type=Path, default=None, metavar="DIR",
+                       help="build directory (default: ./build next to the tex file)")
+    build.add_argument("--engine", default="pdflatex",
+                       choices=["pdflatex", "xelatex", "lualatex"],
+                       help="LaTeX engine (default: pdflatex)")
+    build.add_argument("--timeout", type=float, default=30.0, metavar="S",
+                       help="kill a hung compile after S seconds (default: 30)")
+    build.add_argument("--once", action="store_true",
+                       help="compile once and exit (no watching)")
+    build.add_argument("--clean", action="store_true",
+                       help="remove the build directory and exit")
+
+    watch = p.add_argument_group("watching")
+    watch.add_argument("--debounce", type=int, default=500, metavar="MS",
+                       help="quiet period after your last save before compiling "
+                            "(default: 500)")
+    watch.add_argument("--poll", action="store_true",
+                       help="poll for changes instead of using file-system events "
+                            "(needed on NFS/SMB network mounts)")
+
+    out = p.add_argument_group("output & diagnostics")
+    out.add_argument("--quiet", action="store_true", help="only show errors")
+    out.add_argument("--verbose", action="store_true",
+                     help="debug output to stderr (for bug reports)")
+    out.add_argument("--log-file", type=Path, default=None, metavar="FILE",
+                     help="write a rotating debug log to FILE")
     p.add_argument("--version", action="version", version=f"texwatch {__version__}")
     return p
 

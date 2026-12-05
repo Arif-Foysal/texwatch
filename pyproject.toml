@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "texwatch"
-version = "1.0.1"
+version = "1.0.2"
 description = "Terminal-based Overleaf-like LaTeX watcher: recompiles pdflatex on file change and refreshes the PDF."
 readme = "README.md"
 requires-python = ">=3.9"
