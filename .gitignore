@@ -1,3 +1,25 @@
-build/
+# --- texwatch roadmap working file (kept local) ---
+ROADMAP.md
+
+# python
 __pycache__/
 *.egg-info/
+.venv/
+dist/
+build/
+
+# tex build artifacts
+examples/build/
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+
+# editors / os
+.DS_Store
+.idea/
+.vscode/
