@@ -69,7 +69,7 @@ def banner(tex: str, out: str, viewer: str, engine: str, deps: int, debounce_ms:
 {_BOLD}texwatch{_RESET} — watching {tex}
   engine    : {engine}
   output    : {out}
-  viewer    : {viewer}
+  viewer    : {viewer} (pass --open to launch)
   deps      : {deps} file(s) also watched
   debounce  : {debounce_ms} ms
   revise    : {revise}

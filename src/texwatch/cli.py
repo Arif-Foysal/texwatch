@@ -33,10 +33,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
                    help="quiet period after last change before compiling (default: 500)")
     p.add_argument("--timeout", type=float, default=30.0, metavar="S",
                    help="kill hung compiles after this many seconds (default: 30)")
-    p.add_argument("--open", dest="open_pdf", action="store_true", default=True,
-                   help="open the PDF after first successful build (default)")
+    p.add_argument("--open", dest="open_pdf", action="store_true", default=False,
+                   help="open the PDF after the first successful build")
     p.add_argument("--no-open", dest="open_pdf", action="store_false",
-                   help="do not open the PDF automatically")
+                   help="do not open the PDF automatically (default)")
     p.add_argument("--viewer", default=None, metavar="CMD",
                    help="custom viewer command; use {pdf} placeholder "
                         "(e.g. 'open -a Skim {pdf}')")
