@@ -1,6 +1,6 @@
 # texwatch
 
-[![CI](https://github.com/YOUR_USERNAME/texwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/texwatch/actions/workflows/ci.yml)
+[![CI](https://github.com/Arif-Foysal/texwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/Arif-Foysal/texwatch/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/texwatch)](https://pypi.org/project/texwatch/)
 [![Python](https://img.shields.io/pypi/pyversions/texwatch)](https://pypi.org/project/texwatch/)
 
@@ -76,7 +76,7 @@ texwatch main.tex --revise v1.tex     # + live highlighted revision copy
 Try the bundled demo:
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/texwatch && cd texwatch/examples
+git clone https://github.com/Arif-Foysal/texwatch && cd texwatch/examples
 texwatch main.tex --revise v1.tex
 # now edit main.tex or sections/intro.tex in another terminal; watch
 # build/main.pdf and build/main-diff.pdf update — open them in any viewer
@@ -204,7 +204,7 @@ Windows; `/usr/local/texlive/*/bin/*` on Linux). Same for latexdiff.
 ## Development
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/texwatch && cd texwatch
+git clone https://github.com/Arif-Foysal/texwatch && cd texwatch
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest          # unit + real-pdflatex integration tests
