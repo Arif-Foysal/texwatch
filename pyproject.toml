@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "texwatch"
+version = "0.1.0"
+description = "Terminal-based Overleaf-like LaTeX watcher: recompiles pdflatex on file change and refreshes the PDF."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Arif" }]
+keywords = ["latex", "pdflatex", "watch", "overleaf", "pdf"]
+classifiers = [
+    "Environment :: Console",
+    "Programming Language :: Python :: 3",
+    "Operating System :: MacOS",
+]
+dependencies = ["watchdog>=3.0"]
+
+[project.scripts]
+texwatch = "texwatch.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/arif/texwatch"
+
+[tool.setuptools.packages.find]
+where = ["src"]

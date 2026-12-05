@@ -1,0 +1,26 @@
+% Example multi-file project for texwatch
+\documentclass{article}
+\usepackage{graphicx}
+\begin{document}
+
+\title{texwatch Demo}
+\author{Someone}
+\maketitle
+
+\input{sections/intro}
+
+\section{A plot}
+\includegraphics{figs/example}
+% figure missing on purpose? create figs/example.png to test dep tracking
+
+\section{Math}
+The stability metric is
+\begin{equation}
+  S = \frac{1}{N}\sum_{i=1}^{N} \left\| r_i^{(a)} - r_i^{(b)} \right\|_2
+\end{equation}
+\label{eq:stability}
+
+As shown in Equation~\ref{eq:stability}, cross-references need a second pass.
+
+\end{document}
+% main tweak 23:02:58
