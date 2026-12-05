@@ -9,6 +9,8 @@ from pathlib import Path
 
 from . import __version__
 from .compiler import Compiler
+from .lock import DirLock, LockError
+from .logging_util import setup_logging
 from .revise import check_latexdiff, make_diff
 from .ui import banner, error, info, success, warn
 from .viewer import find_viewer_command, open_pdf
@@ -46,6 +48,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
                    help="remove the build directory and exit")
     p.add_argument("--quiet", action="store_true",
                    help="only show errors")
+    p.add_argument("--verbose", action="store_true",
+                   help="debug output to stderr (for bug reports)")
+    p.add_argument("--log-file", type=Path, default=None, metavar="FILE",
+                   help="write a rotating debug log to FILE")
+    p.add_argument("--poll", action="store_true",
+                   help="use polling watcher (reliable on network mounts: "
+                        "NFS/SMB — slower, but no inotify needed)")
     p.add_argument("--revise", type=Path, default=None, metavar="OLD.tex",
                    help="revision mode: diff against this baseline and also "
                         "produce a highlighted <stem>-diff.pdf")
@@ -122,6 +131,8 @@ def _build_pipeline(
 def main(argv: list[str] | None = None) -> int:
     args = build_arg_parser().parse_args(argv)
 
+    setup_logging(verbose=args.verbose, log_file=args.log_file)
+
     if args.clean:
         return _clean(args)
 
@@ -171,7 +182,15 @@ def main(argv: list[str] | None = None) -> int:
         ui.info = lambda m: None  # type: ignore[assignment]
         ui.dim = lambda m: None  # type: ignore[assignment]
 
-    watcher = DebouncedWatcher(tex, compiler, debounce_ms=args.debounce)
+    # single instance per build dir
+    try:
+        lock = DirLock(out_dir)
+        lock.acquire()
+    except LockError as e:
+        error(str(e))
+        return 3
+
+    watcher = DebouncedWatcher(tex, compiler, debounce_ms=args.debounce, poll=args.poll)
 
     viewer_name = args.viewer or find_viewer_command()[1]
     from .deps import parse_deps
@@ -194,8 +213,6 @@ def main(argv: list[str] | None = None) -> int:
             open_when_ready(existing)
 
     # hook: full pipeline (clean + diff) + open PDF after first success
-    original_run = watcher._run_compile  # noqa: SLF001
-
     def run_compile_with_open() -> None:
         had_pdf = (out_dir / (tex.stem + ".pdf")).is_file()
         _build_pipeline(
@@ -215,10 +232,25 @@ def main(argv: list[str] | None = None) -> int:
     watcher._run_compile = run_compile_with_open  # noqa: SLF001
 
     info("watching for changes…")
-    watcher.wait()
-    watcher.stop()
+    try:
+        watcher.wait()
+    except Exception:  # crash safety: clean report, never a raw traceback
+        error("texwatch hit an unexpected error — please file an issue with "
+              "the output of `texwatch --log-file tw.log ...`")
+        import traceback
+        traceback.print_exc()
+        return 4
+    finally:
+        watcher.stop()
+        with _suppress(LockError, OSError):
+            lock.release()
     info("stopped.")
     return 0
+
+
+def _suppress(*exc: type[BaseException]):
+    import contextlib
+    return contextlib.suppress(*exc)
 
 
 def _clean(args: argparse.Namespace) -> int:

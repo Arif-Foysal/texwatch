@@ -2,14 +2,72 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 _PASS_MAX = 3
+
+# Platform-specific TeX discovery, checked after PATH.
+_TEX_DIRS: list[Path] = []
+if sys.platform == "darwin":
+    _TEX_DIRS = [Path("/Library/TeX/texbin"), Path("/usr/local/bin")]
+elif sys.platform == "win32":
+    _TEX_DIRS = [
+        Path(os.path.expandvars(r"%LOCALAPPDATA%\Programs\MiKTeX\miktex\bin\x64")),
+        Path(os.path.expandvars(r"%APPDATA%\MiKTeX\miktex\bin\x64")),
+        Path(r"C:\Program Files\MiKTeX\miktex\bin\x64"),
+    ]
+    # TeX Live year dirs
+    for root in (Path(r"C:\texlive"),):
+        if root.is_dir():
+            _TEX_DIRS.extend(sorted(root.glob(r"*\bin\windows"), reverse=True))
+else:  # linux & other unix
+    _TEX_DIRS = [Path("/usr/local/bin")]
+    tl = Path("/usr/local/texlive")
+    if tl.is_dir():
+        _TEX_DIRS.extend(
+            sorted(tl.glob("*/bin/x86_64-linux"), reverse=True)
+        )
+
+
+def find_engine(engine: str) -> str | None:
+    """Locate *engine* on PATH or in known TeX install dirs. Returns path or None."""
+    found = shutil.which(engine)
+    if found:
+        return found
+    for d in _TEX_DIRS:
+        cand = d / engine
+        if cand.is_file():
+            return str(cand)
+        # Windows: engines are .exe
+        cand_exe = d / f"{engine}.exe"
+        if cand_exe.is_file():
+            return str(cand_exe)
+    return None
+
+
+_INSTALL_HINTS = {
+    "darwin": (
+        "Install MacTeX: https://www.tug.org/mactex/ "
+        "(or `brew install --cask mactex-no-gui`)"
+    ),
+    "linux": (
+        "Install TeX Live: `sudo apt install texlive-latex-extra "
+        "texlive-fonts-recommended` (Debian/Ubuntu)"
+    ),
+    "win32": (
+        "Install MiKTeX: https://miktex.org/download "
+        "(adds engines to PATH optionally)"
+    ),
+}
+
 _RERUN_HINTS = (
     "Rerun to get cross-references",
     "Rerun to get citations",
@@ -42,22 +100,27 @@ class Compiler:
         timeout: float = 30.0,
     ):
         self.engine = engine
+        self.engine_path: str | None = None
         self.out_dir = out_dir
         self.timeout = timeout
 
     def check_engine(self) -> str | None:
-        """Return the engine binary path, or an error message."""
-        path = shutil.which(self.engine)
+        """Resolve the engine binary; return an error message if unavailable."""
+        path = find_engine(self.engine)
         if path is None:
+            hint = _INSTALL_HINTS.get(sys.platform, _INSTALL_HINTS["linux"])
             return (
-                f"'{self.engine}' not found on PATH. Install MacTeX "
-                f"(https://www.tug.org/mactex/) or pass --engine."
+                f"'{self.engine}' not found on PATH or in known TeX locations. "
+                f"{hint} Or pass --engine."
             )
+        self.engine_path = path
         return None
 
-    def _run_once(self, tex_file: Path, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    def _run_once(
+        self, tex_file: Path, cwd: Path | None = None
+    ) -> subprocess.CompletedProcess:
         cmd = [
-            self.engine,
+            self.engine_path or self.engine,
             "-interaction=nonstopmode",
             "-halt-on-error",
             "-file-line-error",
@@ -97,12 +160,10 @@ class Compiler:
                 tex_file.stem + ".log"
             )
             if log_file.is_file():
-                try:
+                with contextlib.suppress(OSError):
                     log_text += "\n" + log_file.read_text(
                         encoding="utf-8", errors="replace"
                     )
-                except OSError:
-                    pass
 
             candidate = (self.out_dir or tex_file.parent) / (
                 tex_file.stem + ".pdf"

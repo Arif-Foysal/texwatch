@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
-import tempfile
+import sys
 from dataclasses import dataclass
 from pathlib import Path
-
-from .ui import error, info, warn
 
 _DIFF_TIMEOUT = 30.0
 
@@ -37,10 +34,13 @@ class DiffResult:
 
 def check_latexdiff() -> str | None:
     """Return error message if latexdiff is unavailable."""
-    if shutil.which("latexdiff") is None:
+    from .compiler import _INSTALL_HINTS, find_engine
+
+    if find_engine("latexdiff") is None:
+        hint = _INSTALL_HINTS.get(sys.platform, _INSTALL_HINTS["linux"])
         return (
-            "latexdiff not found on PATH. It ships with MacTeX — check "
-            "/Library/TeX/texbin, or install via `brew install latexdiff`."
+            f"latexdiff not found. It ships with most TeX distributions; "
+            f"otherwise: `brew install latexdiff` (macOS) or see your distro. {hint}"
         )
     return None
 
@@ -76,6 +76,11 @@ def make_diff(
         f"--type={diff_type}",
         "--encoding=utf8",
     ]
+    # use the discovered latexdiff path if it's off-PATH (Windows TeX Live, etc.)
+    from .compiler import find_engine
+    ld = find_engine("latexdiff")
+    if ld:
+        cmd[0] = ld
     if flatten:
         cmd.append("--flatten")
     cmd += [str(baseline), str(revised)]

@@ -68,7 +68,11 @@ def parse_deps(
     _visited.add(tex_file)
 
     try:
-        text = tex_file.read_text(encoding="utf-8", errors="replace")
+        # UTF-8 with fallback: Windows files are often cp1252/latin-1
+        try:
+            text = tex_file.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            text = tex_file.read_text(encoding="cp1252", errors="replace")
     except OSError:
         return []
 

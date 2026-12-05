@@ -8,10 +8,11 @@ from pathlib import Path
 
 from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
+from watchdog.observers.api import BaseObserver
 
 from .compiler import Compiler
 from .deps import parse_deps
-from .ui import error_block, dim, info, success, warn
+from .ui import dim, error_block, success
 
 
 class _Handler(FileSystemEventHandler):
@@ -37,12 +38,23 @@ class _Handler(FileSystemEventHandler):
 class DebouncedWatcher:
     """Watches a set of files; fires *action* once the tree is quiet."""
 
-    def __init__(self, tex_file: Path, compiler: Compiler, debounce_ms: int = 500):
+    def __init__(
+        self,
+        tex_file: Path,
+        compiler: Compiler,
+        debounce_ms: int = 500,
+        poll: bool = False,
+    ):
         self.tex_file = tex_file
         self.compiler = compiler
         self.debounce = debounce_ms / 1000.0
 
-        self._observer = Observer()
+        if poll:
+            # reliable on NFS/SMB/network mounts where inotify events don't propagate
+            from watchdog.observers.polling import PollingObserver
+            self._observer: BaseObserver = PollingObserver(timeout=1.0)
+        else:
+            self._observer = Observer()
         self._timer: threading.Timer | None = None
         self._lock = threading.Lock()
 
