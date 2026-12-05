@@ -16,13 +16,22 @@ from .ui import dim, error_block, success
 
 
 class _Handler(FileSystemEventHandler):
-    def __init__(self, callback, watched: set[Path]):
+    def __init__(self, callback, watched: set[Path], ignore_dirs: set[Path]):
         self.callback = callback
         self.watched = watched
+        self.ignore_dirs = ignore_dirs
 
     def _relevant(self, path: str) -> bool:
-        p = Path(path).resolve()
-        return p in self.watched and p.suffix in {
+        p = Path(path)
+        try:
+            resolved = p.resolve()
+        except OSError:
+            resolved = p
+        # never react to our own build outputs (prevents self-trigger loop)
+        for d in self.ignore_dirs:
+            if resolved == d or d in resolved.parents:
+                return False
+        return resolved in self.watched and resolved.suffix in {
             ".tex", ".bib", ".sty", ".cls", ".png", ".jpg", ".jpeg", ".pdf", ".eps"
         }
 
@@ -120,8 +129,12 @@ class DebouncedWatcher:
     # --- lifecycle ---------------------------------------------------------
 
     def start(self) -> None:
+        # our own output dir (and its parents' .tex build dirs) must never
+        # trigger compiles — otherwise inotify/ReadDirectoryChangesW see the
+        # PDF we just wrote and recompile forever (self-trigger loop)
+        ignore = {self.compiler.out_dir} if self.compiler.out_dir else set()
         for d in {self.tex_file.parent} | {p.parent for p in self._deps}:
-            handler = _Handler(self._request_compile, self._watched)
+            handler = _Handler(self._request_compile, self._watched, ignore)
             self._observer.schedule(handler, str(d), recursive=False)
         self._observer.daemon = True
         self._observer.start()
